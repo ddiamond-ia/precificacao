@@ -1,0 +1,9 @@
+{
+  "name": "precificacao-dd-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API da Precificação DD (fichas, cadastros e usuários em SQLite)",
+  "main": "server.js",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "start": "node --disable-warning=ExperimentalWarning server.js" }
+}
