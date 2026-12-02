@@ -4,6 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Precificação DD</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#070C1E">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Precificação">
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- FontAwesome Icons -->
@@ -172,6 +180,7 @@
         <button data-view="pricing" aria-current="page">Precificação</button>
         <button data-view="workshops">Cadastro de ateliês</button>
         <button data-view="measures">Cadastro de medidas</button>
+        <button data-view="stones">Cadastro de pedras</button>
         <button data-view="saved">Fichas salvas</button>
         <button id="adminMenu" data-view="users" hidden>Usuários</button>
       </nav>
@@ -207,6 +216,22 @@
           <button class="registry-action" id="measureSubmit">Cadastrar medida</button>
         </form>
       </section>
+      <section id="stones" class="dd-panel rounded-xl border border-gold-500/30 bg-navy-900 p-4" hidden>
+        <h2 class="font-semibold text-gold-300">Cadastro de pedras</h2>
+        <form id="stoneForm" class="grid gap-2 mt-3">
+          <div class="grid grid-cols-2 gap-2">
+            <label>Nome da pedra <input name="nome" maxlength="80" placeholder="Ex.: Esmeralda" required></label>
+            <label>Medida <input name="medida" maxlength="40" placeholder="Ex.: 3 mm ou 6x4 mm" required></label>
+            <label>Peso por pedra (ct) <input name="ct" inputmode="decimal" placeholder="Ex.: 0,10" required></label>
+            <label>Dólar (US$/ct) <input name="usd" inputmode="decimal" placeholder="Ex.: 450,00" required></label>
+          </div>
+          <div class="flex flex-wrap gap-3 items-center">
+            <button class="registry-action" id="stoneSubmit">Cadastrar pedra</button>
+            <button type="button" id="stoneCancel" class="text-gold-300" hidden>Cancelar alteração</button>
+          </div>
+        </form>
+        <div id="stoneList" class="grid gap-2 mt-4"></div>
+      </section>
       <section id="pricing">
         <div class="mx-4 mt-3"><button onclick="newPiece()" class="registry-action">+ Nova peça</button></div>
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -220,7 +245,7 @@
           <h2 class="font-serif text-lg font-semibold text-gold-400 flex items-center gap-2">
             <i class="fa-solid fa-sliders text-sm"></i> Parâmetros de Mercado
           </h2>
-          <span class="text-xs text-slate-400">Cotações manuais • valores de exemplo</span>
+          <span class="text-xs text-slate-400 text-right"><span id="quoteStatus">Cotação manual</span> <button type="button" onclick="applyDailyQuote()" class="ml-2 text-gold-300 underline">Atualizar cotação</button></span>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -406,7 +431,8 @@
     <div class="flex flex-wrap items-end gap-3">
       <label>Filtrar por ateliê <select id="historyWorkshop" class="dd-input"></select></label>
       <button onclick="exportHistory()" class="registry-action">Exportar histórico CSV</button>
-      <button onclick="clearHistory()" class="text-rose-400 px-2 py-2">Limpar tudo</button>
+      <button id="importLocalButton" onclick="importLocalHistory()" class="registry-action" hidden></button>
+      <button id="clearAllButton" onclick="clearHistory()" class="text-rose-400 px-2 py-2" hidden>Limpar tudo</button>
     </div>
     <div id="historyList" class="space-y-2"></div>
   </section>
@@ -415,7 +441,7 @@
     <form id="userForm" class="grid gap-3">
       <label>Nome <input name="username" class="dd-input" maxlength="80" autocomplete="off" required></label>
       <label>Senha <input name="password" class="dd-input" type="password" autocomplete="new-password" aria-describedby="userPasswordRule" required></label>
-      <p id="userPasswordRule" class="text-sm text-slate-300">Use exatamente 6 caracteres, incluindo letra, número e símbolo.</p>
+      <p id="userPasswordRule" class="text-sm text-slate-300">Use pelo menos 6 caracteres, incluindo letra, número e símbolo, sem espaços.</p>
       <div class="flex flex-wrap gap-3">
         <button id="userSubmit" class="registry-action">Cadastrar usuário</button>
         <button id="userCancel" type="button" class="text-gold-300" hidden>Cancelar alteração</button>
@@ -498,12 +524,240 @@
       { label: "Pedra Direta em R$ (Ex: Esmeralda)", mm: 0, ctUnit: 0, usdCt: 0, directBrl: true }
     ];
 
-    const extraWorkshops = readStore('jewelWorkshops', []);
-    const extraMeasures = readStore('jewelMeasures', []);
-    DIAMOND_PRESETS.push(...extraMeasures);
-    const measureEdits = readStore('jewelMeasureEdits', {});
-    for (const [index, measure] of Object.entries(measureEdits)) {
-      if (DIAMOND_PRESETS[index] && !DIAMOND_PRESETS[index].directBrl) DIAMOND_PRESETS[index] = measure;
+    // ===== Servidor (banco de dados na VPS) =====
+    const API_URL = 'https://precificacao-dd-api.ehm7a6.easypanel.host';
+    const BASE_PRESETS = DIAMOND_PRESETS.map(p => ({...p}));
+    const SHARED_MAP = {jewelWorkshops: 'workshops', jewelMeasures: 'measures', jewelMeasureEdits: 'measureEdits', jewelStones: 'stones'};
+    const SHARED_DEFAULTS = {workshops: [], measures: [], measureEdits: {}, stones: []};
+    let serverData = {};
+    let historyCache = [];
+    let sessionToken = null;
+    try { sessionToken = sessionStorage.getItem('ddToken'); } catch (e) {}
+    const extraWorkshops = [];
+    const extraMeasures = [];
+    const measureEdits = {};
+    const stoneRegistry = [];
+    let refreshMeasurePicker = () => {};
+    let refreshStoneRegistry = () => {};
+    const saveQueues = {};
+
+    async function api(path, options = {}) {
+      const headers = {'content-type': 'application/json'};
+      if (sessionToken) headers.authorization = 'Bearer ' + sessionToken;
+      let res;
+      try {
+        res = await fetch(API_URL + path, {
+          method: options.method || 'GET', headers,
+          body: options.body === undefined ? undefined : JSON.stringify(options.body)
+        });
+      } catch (e) {
+        throw new Error('Servidor indisponível. Verifique a internet e tente novamente.');
+      }
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401 && path !== '/api/login' && sessionToken && window.ddGate) {
+        window.ddGate(false, false, 'Sua sessão expirou. Entre novamente.');
+      }
+      if (!res.ok) throw Object.assign(new Error(data.erro || ('Erro ' + res.status)), {status: res.status});
+      return data;
+    }
+
+    function sharedValue(key) {
+      const value = serverData[key] ? serverData[key].value : SHARED_DEFAULTS[key];
+      return structuredClone(value ?? SHARED_DEFAULTS[key]);
+    }
+
+    function applyServerData() {
+      extraWorkshops.splice(0, Infinity, ...sharedValue('workshops'));
+      extraMeasures.splice(0, Infinity, ...sharedValue('measures'));
+      for (const key of Object.keys(measureEdits)) delete measureEdits[key];
+      Object.assign(measureEdits, sharedValue('measureEdits'));
+      stoneRegistry.splice(0, Infinity, ...sharedValue('stones'));
+      DIAMOND_PRESETS.splice(0, Infinity, ...BASE_PRESETS.map(p => ({...p})), ...extraMeasures);
+      for (const [index, measure] of Object.entries(measureEdits)) {
+        if (DIAMOND_PRESETS[index] && !DIAMOND_PRESETS[index].directBrl) DIAMOND_PRESETS[index] = measure;
+      }
+      const select = document.getElementById('workshopSelect');
+      const chosen = select.value;
+      refreshWorkshops();
+      if ([...select.options].some(o => o.value === chosen)) select.value = chosen;
+      refreshMeasurePicker();
+      refreshStoneRegistry();
+      renderStones();
+      calculateAll();
+    }
+
+    async function loadServerData() {
+      const [dados, fichas] = await Promise.all([api('/api/dados'), api('/api/fichas')]);
+      serverData = dados;
+      historyCache = fichas;
+      applyServerData();
+      loadHistory();
+    }
+
+    // Salva um cadastro compartilhado no servidor, um envio por vez para não perder alterações.
+    function saveShared(key, value) {
+      const payload = structuredClone(value);
+      serverData[key] = {value: structuredClone(value), version: serverData[key] ? serverData[key].version : 0};
+      saveQueues[key] = (saveQueues[key] || Promise.resolve()).then(async () => {
+        try {
+          const result = await api('/api/dados/' + key, {method: 'PUT', body: {value: payload, version: serverData[key].version}});
+          serverData[key].version = result.version;
+        } catch (e) {
+          notify('Não foi possível salvar no servidor: ' + e.message);
+          try { serverData = await api('/api/dados'); applyServerData(); } catch (err) {}
+        }
+      });
+      return true;
+    }
+
+    async function applyDailyQuote(auto = false) {
+      const status = document.getElementById('quoteStatus');
+      status.textContent = 'Buscando cotação do dia...';
+      try {
+        const quote = await api('/api/cotacao');
+        document.getElementById('globalUsdRate').value = quote.usd.toFixed(4);
+        document.getElementById('globalGoldPrice').value = quote.ouroGrama.toFixed(2);
+        const when = new Date(String(quote.atualizadoEm).replace(' ', 'T'));
+        const label = isNaN(when) ? '' : ' de ' + when.toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+        status.textContent = 'Cotação do dia' + label + ' (pode editar)';
+        status.title = quote.fonte || '';
+        calculateAll();
+      } catch (e) {
+        status.textContent = 'Cotação automática indisponível: informe os valores';
+        if (!auto) notify(e.message);
+      }
+    }
+
+    function localHistory() {
+      try { return JSON.parse(localStorage.getItem('jewelHistory')) || []; } catch (e) { return []; }
+    }
+    function updateImportButton() {
+      const button = document.getElementById('importLocalButton');
+      const count = localHistory().length;
+      let done = false;
+      try { done = localStorage.getItem('ddHistoryImported') === '1'; } catch (e) {}
+      button.hidden = !count || done;
+      button.textContent = 'Enviar ' + count + ' ficha(s) salvas neste navegador para o servidor';
+    }
+    async function importLocalHistory() {
+      const fichas = localHistory().map(({report, ...rest}) => rest);
+      if (!fichas.length) return;
+      let browserId = '';
+      try {
+        browserId = localStorage.getItem('ddBrowserId') || '';
+        if (!browserId) { browserId = crypto.randomUUID(); localStorage.setItem('ddBrowserId', browserId); }
+      } catch (e) { browserId = 'sem-id'; }
+      const button = document.getElementById('importLocalButton');
+      button.disabled = true;
+      try {
+        const result = await api('/api/fichas/importar', {method: 'POST', body: {navegador: browserId, fichas}});
+        try { localStorage.setItem('ddHistoryImported', '1'); } catch (e) {}
+        historyCache = await api('/api/fichas');
+        loadHistory();
+        updateImportButton();
+        notify(result.imported + ' ficha(s) enviadas ao servidor' + (result.skipped ? '; ' + result.skipped + ' já estavam lá ou estavam incompletas.' : '.'));
+      } catch (e) {
+        notify('Não foi possível enviar as fichas: ' + e.message);
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    function fmtNumber(value) { return Number(value).toLocaleString('pt-BR', {maximumFractionDigits: 10}); }
+    function stoneLabel(stone) { return stone.nome + ' • ' + stone.medida + ' • ' + fmtNumber(stone.ct) + ' ct'; }
+
+    function bindStoneRegistry() {
+      const form = document.getElementById('stoneForm');
+      const list = document.getElementById('stoneList');
+      const submit = document.getElementById('stoneSubmit');
+      const cancel = document.getElementById('stoneCancel');
+      const decimal = value => Number(String(value).trim().replace(',', '.'));
+      let editingId = null;
+      function reset() {
+        editingId = null;
+        form.reset();
+        submit.textContent = 'Cadastrar pedra';
+        cancel.hidden = true;
+      }
+      function render() {
+        list.replaceChildren();
+        if (!stoneRegistry.length) { list.textContent = 'Nenhuma pedra cadastrada.'; return; }
+        const sorted = [...stoneRegistry].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || a.medida.localeCompare(b.medida, 'pt-BR', {numeric: true}));
+        for (const stone of sorted) {
+          const row = document.createElement('div');
+          row.className = 'flex flex-wrap items-center gap-3 border border-slate-700 rounded-lg p-3';
+          const title = document.createElement('strong');
+          title.textContent = stoneLabel(stone);
+          const price = document.createElement('span');
+          price.className = 'text-sm text-slate-300';
+          price.textContent = 'US$ ' + Number(stone.usdCt).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 4}) + '/ct';
+          const edit = document.createElement('button');
+          edit.className = 'text-gold-300';
+          edit.textContent = 'Editar';
+          edit.onclick = () => {
+            editingId = stone.id;
+            form.elements.nome.value = stone.nome;
+            form.elements.medida.value = stone.medida;
+            form.elements.ct.value = fmtNumber(stone.ct);
+            form.elements.usd.value = fmtNumber(stone.usdCt);
+            submit.textContent = 'Salvar alterações da pedra';
+            cancel.hidden = false;
+            form.elements.nome.focus();
+          };
+          const remove = document.createElement('button');
+          remove.className = 'text-rose-400';
+          remove.textContent = 'Excluir';
+          remove.onclick = () => {
+            if (!confirm('Excluir a pedra ' + stoneLabel(stone) + ' do cadastro?')) return;
+            const next = stoneRegistry.filter(item => item.id !== stone.id);
+            stoneRegistry.splice(0, Infinity, ...next);
+            saveShared('stones', next);
+            if (editingId === stone.id) reset();
+            render();
+            renderStones();
+            notify('Pedra excluída do cadastro.');
+          };
+          row.append(title, price, edit, remove);
+          list.append(row);
+        }
+      }
+      cancel.onclick = reset;
+      form.onsubmit = event => {
+        event.preventDefault();
+        const nome = form.elements.nome.value.trim();
+        const medida = form.elements.medida.value.trim();
+        const ct = decimal(form.elements.ct.value);
+        const usdCt = decimal(form.elements.usd.value);
+        if (!nome || !medida || !Number.isFinite(ct) || ct <= 0 || !Number.isFinite(usdCt) || usdCt < 0 || !form.elements.usd.value.trim()) {
+          notify('Informe o nome, a medida, o peso em ct maior que zero e um valor em dólar válido.');
+          return;
+        }
+        const same = item => item.id !== editingId && item.nome.toLocaleLowerCase('pt-BR') === nome.toLocaleLowerCase('pt-BR')
+          && item.medida.toLocaleLowerCase('pt-BR') === medida.toLocaleLowerCase('pt-BR');
+        if (stoneRegistry.some(same)) { notify('Essa pedra com essa medida já está cadastrada.'); return; }
+        const id = editingId || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
+        const entry = {id, nome, medida, ct, usdCt};
+        const previous = stoneRegistry.find(item => item.id === editingId);
+        const next = editingId ? stoneRegistry.map(item => item.id === editingId ? entry : item) : [...stoneRegistry, entry];
+        if (previous) {
+          for (const row of stonesState) {
+            if (row.type !== 'registry' || row.stoneId !== id) continue;
+            if (row.customCt === Number((row.qty * previous.ct).toFixed(8))) row.customCt = Number((row.qty * ct).toFixed(8));
+            if (row.customUsdCt === previous.usdCt) row.customUsdCt = usdCt;
+            if (row.name === stoneLabel(previous)) row.name = stoneLabel(entry);
+          }
+        }
+        stoneRegistry.splice(0, Infinity, ...next);
+        saveShared('stones', next);
+        const wasEditing = !!editingId;
+        reset();
+        render();
+        renderStones();
+        calculateAll();
+        notify(wasEditing ? 'Alterações da pedra salvas.' : 'Pedra cadastrada e disponível em Gemas e Diamantes.');
+      };
+      refreshStoneRegistry = render;
+      render();
     }
 
     function refreshWorkshops() {
@@ -538,6 +792,7 @@
         notify('Ateliê cadastrado e selecionado.');
       });
       bindMeasureRegistry();
+      bindStoneRegistry();
     }
 
     function bindMeasureRegistry() {
@@ -563,6 +818,7 @@
         submit.textContent = measure ? 'Salvar alterações da medida' : 'Cadastrar medida';
       }
       refreshPicker();
+      refreshMeasurePicker = () => { editIndex = null; refreshPicker(); fillMeasure(); };
       document.getElementById('measureEdit').onclick = () => {
         if (picker.value === '') { notify('Selecione a medida que deseja editar.'); return; }
         editIndex = Number(picker.value);
@@ -643,9 +899,16 @@
         const row = document.createElement("div");
         row.className = "p-3.5 bg-navy-950/80 rounded-xl border border-slate-800 space-y-3";
 
+        const fromRegistry = stone.type === 'registry';
         let presetOptions = DIAMOND_PRESETS.map((p, pIdx) => `
-          <option value="${pIdx}" ${stone.presetIndex === pIdx ? 'selected' : ''}>${escapeHtml(p.label)}</option>
+          <option value="${pIdx}" ${!fromRegistry && stone.presetIndex === pIdx ? 'selected' : ''}>${escapeHtml(p.label)}</option>
         `).join("");
+        const registered = fromRegistry && stoneRegistry.find(r => r.id === stone.stoneId);
+        if (stoneRegistry.length || fromRegistry) {
+          presetOptions += '<optgroup label="Pedras cadastradas">' + stoneRegistry.map(r =>
+            `<option value="s:${escapeHtml(r.id)}" ${fromRegistry && r.id === stone.stoneId ? 'selected' : ''}>${escapeHtml(stoneLabel(r))}</option>`).join('')
+            + (fromRegistry && !registered ? '<option value="" selected disabled>Pedra removida do cadastro</option>' : '') + '</optgroup>';
+        }
 
         const isDirect = stone.type === "direct" || (DIAMOND_PRESETS[stone.presetIndex] && DIAMOND_PRESETS[stone.presetIndex].directBrl);
 
@@ -740,6 +1003,20 @@
     }
 
     function onStonePresetChange(index, presetIdx) {
+      if (String(presetIdx).startsWith('s:')) {
+        const registered = stoneRegistry.find(r => r.id === String(presetIdx).slice(2));
+        if (!registered) return;
+        const row = stonesState[index];
+        const previous = row.type === 'registry' && stoneRegistry.find(r => r.id === row.stoneId);
+        const keepName = row.name && row.name !== 'Nova Pedra' && !(previous && row.name === stoneLabel(previous));
+        Object.assign(row, {type: 'registry', stoneId: registered.id, presetIndex: -1, customUsdCt: registered.usdCt,
+          customCt: parseFloat((row.qty * registered.ct).toFixed(8))});
+        if (!keepName) row.name = stoneLabel(registered);
+        renderStones();
+        calculateAll();
+        return;
+      }
+      delete stonesState[index].stoneId;
       presetIdx = parseInt(presetIdx);
       const preset = DIAMOND_PRESETS[presetIdx];
       stonesState[index].presetIndex = presetIdx;
@@ -757,8 +1034,10 @@
 
     function updateStone(index, key, val) {
       stonesState[index][key] = typeof val === "number" ? Math.max(0, val) : val;
-      if (key === 'qty' && stonesState[index].type === 'preset') {
-        const preset = DIAMOND_PRESETS[stonesState[index].presetIndex];
+      if (key === 'qty' && (stonesState[index].type === 'preset' || stonesState[index].type === 'registry')) {
+        const preset = stonesState[index].type === 'registry'
+          ? (r => r && {ctUnit: r.ct})(stoneRegistry.find(r => r.id === stonesState[index].stoneId))
+          : DIAMOND_PRESETS[stonesState[index].presetIndex];
         if (preset && !preset.directBrl) {
           stonesState[index].customCt = parseFloat((val * preset.ctUnit).toFixed(8));
           const ctInput = document.querySelectorAll("#stonesContainer > div")[index].querySelectorAll("input[type=number]")[1];
@@ -909,11 +1188,11 @@
     function readNumber(id){return Math.max(0,Number(document.getElementById(id).value)||0)}
     const fields=['globalUsdRate','globalGoldPrice','globalMarkup','pieceName','workshopSelect','metalWeight','metalLoss'];
     function notify(message){document.getElementById('notice').textContent=message}
-    function readStore(key,fallback){try{return JSON.parse(localStorage.getItem(key))||fallback}catch(e){return fallback}}
-    function writeStore(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true}catch(e){notify('Não foi possível salvar neste navegador. Exporte o histórico antes de fechar.');return false}}
+    function readStore(key,fallback){if(SHARED_MAP[key])return sharedValue(SHARED_MAP[key]);try{return JSON.parse(localStorage.getItem(key))||fallback}catch(e){return fallback}}
+    function writeStore(key,value){if(SHARED_MAP[key])return saveShared(SHARED_MAP[key],value);try{localStorage.setItem(key,JSON.stringify(value));return true}catch(e){notify('Não foi possível salvar neste navegador. Exporte o histórico antes de fechar.');return false}}
     function snapshot(){return {fields:Object.fromEntries(fields.map(id=>[id,document.getElementById(id).value])),stones:structuredClone(stonesState),labor:structuredClone(laborState)}}
     function restore(data, persist = true){if(!data||!data.fields||!Array.isArray(data.stones)||!Array.isArray(data.labor))return;fields.forEach(id=>{if(data.fields[id]!==undefined)document.getElementById(id).value=data.fields[id]});stonesState=data.stones;laborState=data.labor;renderStones();renderLabor();if(persist)calculateAll();else originalCalculate()}
-    const viewNames = ['pricing', 'workshops', 'measures', 'saved', 'users'];
+    const viewNames = ['pricing', 'workshops', 'measures', 'stones', 'saved', 'users'];
     let administratorSession = false;
     function showView(view) {
       if (view === 'users' && !administratorSession) return;
@@ -936,25 +1215,29 @@
       calculateAll();
     }
 
-    function saveCurrentPiece() {
+    async function saveCurrentPiece() {
       const data = snapshot();
       if (!data.fields.pieceName.trim() || !data.fields.workshopSelect) {
         notify('Informe o nome da peça e selecione o ateliê antes de salvar.');
         return;
       }
       calculateAll();
-      const history = readStore('jewelHistory', []);
-      history.unshift({
-        id: Date.now(), date: new Date().toLocaleDateString('pt-BR', {timeZone:'America/Sao_Paulo'}),
+      const piece = {
+        date: new Date().toLocaleDateString('pt-BR', {timeZone:'America/Sao_Paulo'}),
         name: data.fields.pieceName.trim(), workshop: data.fields.workshopSelect,
         cost: document.getElementById('resCostTotal').innerText,
         price: document.getElementById('resSellingPrice').innerText,
-        data, report: document.getElementById('printSheet').innerHTML
-      });
-      if (writeStore('jewelHistory', history)) {
+        data
+      };
+      try {
+        const saved = await api('/api/fichas', {method: 'POST', body: piece});
+        historyCache.unshift(saved);
         resetPricing();
         loadHistory();
-        notify('Peça salva. A precificação está pronta para uma nova ficha.');
+        applyDailyQuote(true);
+        notify('Peça salva no servidor. A precificação está pronta para uma nova ficha.');
+      } catch (e) {
+        notify('Não foi possível salvar a ficha: ' + e.message);
       }
     }
 
@@ -984,7 +1267,7 @@
     }
 
     function loadHistory() {
-      const history = readStore('jewelHistory', []);
+      const history = historyCache;
       const filter = document.getElementById('historyWorkshop');
       const selected = filter.value;
       const workshops = [...new Set(history.map(item => item.workshop).filter(Boolean))].sort((a,b) => a.localeCompare(b,'pt-BR'));
@@ -1000,7 +1283,7 @@
         title.textContent = item.name;
         const detail = document.createElement('p');
         detail.className = 'text-sm text-slate-300';
-        detail.textContent = 'Ateliê ' + item.workshop + ' • ' + item.date + ' • Venda: ' + item.price + ' • Custo: ' + item.cost;
+        detail.textContent = 'Ateliê ' + item.workshop + ' • ' + item.date + ' • Venda: ' + item.price + ' • Custo: ' + item.cost + (item.createdBy ? ' • por ' + item.createdBy : '');
         row.append(title, detail);
         function action(label, callback, style = 'text-gold-300') {
           const button = document.createElement('button');
@@ -1015,36 +1298,28 @@
           restore(structuredClone(item.data));
           notify('Peça reaberta para edição.');
         });
-        action('Excluir', () => {
+        action('Excluir', async () => {
           if (!confirm('Excluir esta peça do histórico?')) return;
-          history.splice(index, 1);
-          if (writeStore('jewelHistory', history)) loadHistory();
+          try {
+            await api('/api/fichas/' + item.id, {method: 'DELETE'});
+            historyCache = historyCache.filter(f => f.id !== item.id);
+            loadHistory();
+            notify('Ficha excluída.');
+          } catch (e) { notify('Não foi possível excluir: ' + e.message); }
         }, 'text-rose-400');
         container.append(row);
       });
       if (!container.children.length) container.textContent = 'Nenhuma ficha encontrada.';
     }
 
-    function clearHistory(){if(confirm('Excluir todas as peças salvas?')){if(writeStore('jewelHistory',[]))loadHistory()}}
+    async function clearHistory(){if(!administratorSession||!confirm('Excluir TODAS as fichas salvas no servidor? Isso vale para todos os usuários e não pode ser desfeito.'))return;try{await api('/api/fichas',{method:'DELETE'});historyCache=[];loadHistory();notify('Todas as fichas foram excluídas.')}catch(e){notify('Não foi possível limpar: '+e.message)}}
     function newPiece(){if(!confirm('Iniciar uma nova peça? Salve a atual no histórico para preservá-la.'))return;document.getElementById('pieceName').value='Nova peça';document.getElementById('metalWeight').value=0;document.getElementById('metalLoss').value=0;stonesState=[];laborState=[];renderStones();renderLabor();calculateAll();notify('Nova peça pronta para preencher.')}
-    function exportHistory(){const history=readStore('jewelHistory',[]);if(!history.length){notify('Salve uma peça antes de exportar.');return}const cell=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';const csv='\ufeff'+[['Data','Peça','Ateliê','Custo','Venda'],...history.map(x=>[x.date,x.name,x.workshop,x.cost,x.price])].map(row=>row.map(cell).join(';')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='historico_joias.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+    function exportHistory(){const history=historyCache;if(!history.length){notify('Salve uma peça antes de exportar.');return}const cell=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';const csv='\ufeff'+[['Data','Peça','Ateliê','Custo','Venda'],...history.map(x=>[x.date,x.name,x.workshop,x.cost,x.price])].map(row=>row.map(cell).join(';')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='historico_joias.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
     const originalCalculate=calculateAll;
     calculateAll=function(){document.querySelectorAll('input[type=number]').forEach(el=>{el.min='0';if(Number(el.value)<0)el.value=0});originalCalculate();writeStore('jewelDraft',snapshot())};
-    async function passwordDigest(password, salt) {
-      const encoder = new TextEncoder();
-      const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
-      const bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt:Uint8Array.from(salt), iterations:600000, hash:'SHA-256'}, key, 256);
-      return Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2, '0')).join('');
-    }
-
     function validAccountPassword(value) {
-      return [...value].length === 6 && /\p{L}/u.test(value) && /\p{N}/u.test(value)
+      return [...value].length >= 6 && /\p{L}/u.test(value) && /\p{N}/u.test(value)
         && /[\p{P}\p{S}]/u.test(value) && !/[\s\p{C}]/u.test(value);
-    }
-
-    async function makeAccount(username, password) {
-      const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
-      return {username, salt, digest: await passwordDigest(password, salt)};
     }
 
     function bindUserAdmin() {
@@ -1062,23 +1337,23 @@
         cancel.hidden = true;
       }
 
-      function render() {
+      async function render() {
         list.replaceChildren();
         if (!administratorSession) { reset(); return; }
-        const admin = readStore('ddLocalAccount', null);
-        const users = readStore('ddLocalUsers', []);
-        for (const account of [admin, ...users].filter(Boolean)) {
-          const isAdmin = account.username === admin?.username;
+        let users;
+        try { users = await api('/api/usuarios'); } catch (e) { notify(e.message); return; }
+        list.replaceChildren();
+        for (const account of users) {
           const row = document.createElement('div');
           row.className = 'flex flex-wrap items-center gap-3 border border-slate-700 rounded-lg p-3';
           const name = document.createElement('strong');
-          name.textContent = account.username + (isAdmin ? ' (administrador)' : '');
+          name.textContent = account.username + (account.admin ? ' (administrador)' : '');
           const change = document.createElement('button');
           change.className = 'text-gold-300';
           change.textContent = 'Alterar senha';
           change.onclick = () => {
             if (!administratorSession) return;
-            editing = {username:account.username, isAdmin};
+            editing = {username: account.username};
             form.elements.username.value = account.username;
             form.elements.username.readOnly = true;
             form.elements.password.value = '';
@@ -1087,18 +1362,18 @@
             form.elements.password.focus();
           };
           row.append(name, change);
-          if (!isAdmin) {
+          if (!account.admin) {
             const remove = document.createElement('button');
             remove.className = 'text-rose-400';
             remove.textContent = 'Excluir';
-            remove.onclick = () => {
+            remove.onclick = async () => {
               if (!administratorSession || !confirm('Excluir o usuário ' + account.username + '?')) return;
-              const current = readStore('ddLocalUsers', []);
-              if (writeStore('ddLocalUsers', current.filter(user => user.username !== account.username))) {
+              try {
+                await api('/api/usuarios/' + encodeURIComponent(account.username), {method: 'DELETE'});
                 reset();
                 render();
                 notify('Usuário excluído.');
-              }
+              } catch (e) { notify(e.message); }
             };
             row.append(remove);
           }
@@ -1114,35 +1389,18 @@
         const username = target?.username ?? form.elements.username.value.trim();
         const password = form.elements.password.value;
         if (!username || !validAccountPassword(password)) {
-          notify('Informe o nome e uma senha de 6 caracteres com letra, número e símbolo, sem espaços.');
+          notify('Informe o nome e uma senha com pelo menos 6 caracteres, com letra, número e símbolo, sem espaços.');
           return;
         }
         submit.disabled = true;
         try {
-          const account = await makeAccount(username, password);
-          if (!administratorSession || target !== editing) return;
-          const admin = readStore('ddLocalAccount', null);
-          const users = readStore('ddLocalUsers', []);
-          let saved;
-          if (target?.isAdmin) {
-            saved = admin?.username === username && writeStore('ddLocalAccount', account);
-          } else if (target) {
-            if (!users.some(user => user.username === username)) { notify('O usuário não está mais cadastrado.'); return; }
-            saved = writeStore('ddLocalUsers', users.map(user => user.username === username ? account : user));
-          } else {
-            if ([admin, ...users].some(user => user?.username.toLocaleLowerCase('pt-BR') === username.toLocaleLowerCase('pt-BR'))) {
-              notify('Já existe um usuário com esse nome.');
-              return;
-            }
-            saved = writeStore('ddLocalUsers', [...users, account]);
-          }
-          if (saved) {
-            reset();
-            render();
-            notify(target ? 'Senha atualizada.' : 'Usuário cadastrado.');
-          }
-        } catch {
-          notify('Não foi possível salvar a senha neste navegador.');
+          if (target) await api('/api/usuarios/' + encodeURIComponent(username) + '/senha', {method: 'PUT', body: {password}});
+          else await api('/api/usuarios', {method: 'POST', body: {username, password}});
+          reset();
+          render();
+          notify(target ? 'Senha atualizada.' : 'Usuário cadastrado.');
+        } catch (e) {
+          notify(e.message);
         } finally {
           submit.disabled = false;
         }
@@ -1150,18 +1408,7 @@
       return render;
     }
 
-
-    function applyAdministratorPasswordUpdate() {
-      const revision = 'admin-password-2026-11-19-v2';
-      if (readStore('ddAdminPasswordRevision', '') === revision) return;
-      const current = readStore('ddLocalAccount', null);
-      const passwordRecord = {"salt":[99,72,45,109,83,168,29,246,234,162,47,2,114,157,11,19],"digest":"032a1db8cc4679a13b7fb380e3b8940ca6043e26d6526e76fc661d74305d2029"};
-      const updated = {...current, username: current?.username || 'admin', ...passwordRecord};
-      if (writeStore('ddLocalAccount', updated)) writeStore('ddAdminPasswordRevision', revision);
-    }
-
     function bindAccess() {
-      applyAdministratorPasswordUpdate();
       const form = document.getElementById('accessForm');
       const access = document.getElementById('ddAccess');
       const shell = document.getElementById('ddShell');
@@ -1170,62 +1417,71 @@
       const status = document.getElementById('accessStatus');
       const renderUsers = bindUserAdmin();
 
-      function gate(signedIn, isAdmin = false) {
+      function gate(signedIn, isAdmin = false, message = '') {
         administratorSession = signedIn && isAdmin;
         document.getElementById('adminMenu').hidden = !administratorSession;
+        document.getElementById('clearAllButton').hidden = !administratorSession;
         access.hidden = signedIn;
         shell.hidden = !signedIn;
-        const admin = readStore('ddLocalAccount', null);
-        intro.textContent = admin ? 'Administrador: entre com admin ou com o nome já cadastrado.' : 'Crie a conta de administrador. A senha deve ter 6 caracteres, com letra, número e símbolo.';
-        submit.textContent = admin ? 'Entrar' : 'Criar administrador';
-        form.elements.password.autocomplete = admin ? 'current-password' : 'new-password';
+        intro.textContent = 'Entre com seu usuário e senha.';
+        submit.textContent = 'Entrar';
         form.reset();
-        status.textContent = '';
+        status.textContent = message;
         showView('pricing');
         renderUsers();
-        if (!signedIn) form.elements.username.focus();
+        if (!signedIn) {
+          sessionToken = null;
+          try { sessionStorage.removeItem('ddToken'); } catch (e) {}
+          historyCache = [];
+          form.elements.username.focus();
+        }
+      }
+      window.ddGate = gate;
+
+      async function enter(me) {
+        gate(true, me.admin);
+        notify('Carregando dados do servidor...');
+        try {
+          await loadServerData();
+          notify('');
+        } catch (e) {
+          notify('Não foi possível carregar os dados do servidor: ' + e.message);
+        }
+        applyDailyQuote(true);
+        updateImportButton();
       }
 
       form.onsubmit = async event => {
         event.preventDefault();
         const username = form.elements.username.value.trim();
         const password = form.elements.password.value;
-        if (!username) { status.textContent = 'Informe o nome.'; return; }
+        if (!username || !password) { status.textContent = 'Informe o nome e a senha.'; return; }
         submit.disabled = true;
+        status.textContent = 'Entrando...';
         try {
-          const admin = readStore('ddLocalAccount', null);
-          if (!admin) {
-            if (!validAccountPassword(password)) {
-              status.textContent = 'Use 6 caracteres, com letra, número e símbolo, sem espaços.';
-              return;
-            }
-            const account = await makeAccount(username, password);
-            if (readStore('ddLocalAccount', null) || !writeStore('ddLocalAccount', account)) {
-              status.textContent = 'Não foi possível criar o administrador. Reabra o arquivo e tente novamente.';
-              return;
-            }
-            gate(true, true);
-            return;
-          }
-          const users = readStore('ddLocalUsers', []);
-          const normalizedName = username.toLocaleLowerCase('pt-BR');
-          const namedUser = users.find(user => user.username.toLocaleLowerCase('pt-BR') === normalizedName);
-          const isAdmin = normalizedName === admin.username.toLocaleLowerCase('pt-BR')
-            || (normalizedName === 'admin' && !namedUser);
-          const account = isAdmin ? admin : namedUser;
-          if (!account || await passwordDigest(password, account.salt) !== account.digest) {
-            status.textContent = 'Nome ou senha incorretos.';
-            return;
-          }
-          gate(true, isAdmin);
-        } catch {
-          status.textContent = 'Não foi possível validar a senha neste navegador.';
+          const result = await api('/api/login', {method: 'POST', body: {username, password}});
+          sessionToken = result.token;
+          try { sessionStorage.setItem('ddToken', result.token); } catch (e) {}
+          await enter(result);
+        } catch (e) {
+          status.textContent = e.message;
         } finally {
           submit.disabled = false;
         }
       };
-      document.getElementById('accessLogout').onclick = () => gate(false);
+      document.getElementById('accessLogout').onclick = () => {
+        api('/api/logout', {method: 'POST'}).catch(() => {});
+        gate(false);
+      };
+      const savedToken = sessionToken;
       gate(false);
+      if (savedToken) {
+        sessionToken = savedToken;
+        api('/api/me').then(me => {
+          try { sessionStorage.setItem('ddToken', savedToken); } catch (e) {}
+          return enter(me);
+        }).catch(() => gate(false));
+      }
     }
 
     window.onload = function() {
@@ -1243,5 +1499,6 @@
       bindAccess();
     };
   </script>
+  <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>
