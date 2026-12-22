@@ -116,6 +116,40 @@
       #printSheet th:last-child, #printSheet td:last-child { text-align: right; }
       #printSheet tr { break-inside: avoid; }
     }
+
+    /* Memória de cálculo */
+    .mc-grid{display:grid;grid-template-columns:1fr 1fr;border:1px solid #334155;border-radius:10px;overflow:hidden}
+    .mc-grid div{padding:9px 11px;font-size:12.5px;border-bottom:1px solid #1e293b;color:#cbd5e1;background:#0b132b}
+    .mc-grid div:nth-child(odd){border-right:1px solid #1e293b}
+    .mc-grid b{color:#fff;font-weight:600}
+    .mc h4{font-size:13px;font-weight:700;color:#e5c158;margin:18px 0 8px}
+    .mc table{width:100%;border-collapse:collapse;font-size:12.5px}
+    .mc th{background:#1e293b;color:#fff;text-align:left;padding:8px 9px;font-weight:600}
+    .mc td{padding:8px 9px;border-bottom:1px solid #1e293b;color:#cbd5e1;vertical-align:top}
+    .mc td:first-child{color:#fff}
+    .mc th:last-child,.mc td:last-child{text-align:right;white-space:nowrap}
+    .mc-total{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding:13px 15px;border:1px solid rgba(212,175,55,.5);border-radius:10px;background:rgba(212,175,55,.08)}
+    .mc-total span{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#e5c158}
+    .mc-total strong{font-size:20px;color:#fff;white-space:nowrap}
+    .mc-price{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:15px;border-radius:10px;background:linear-gradient(90deg,rgba(212,175,55,.25),rgba(212,175,55,.1));border:1px solid rgba(212,175,55,.5)}
+    .mc-price span{font-size:12px;color:#cbd5e1;font-weight:600}
+    .mc-price strong{font-family:Georgia,serif;font-size:26px;color:#f3d77a;white-space:nowrap}
+    .mc-note{font-size:11px;color:#94a3b8;margin-top:6px;text-align:right}
+    @media(max-width:480px){.mc-grid{grid-template-columns:1fr}.mc-grid div:nth-child(odd){border-right:0}.mc table{font-size:11.5px}}
+    @media print{
+      #printSheet .mc-title{font-size:16pt!important;border:0;margin-top:4mm}
+      #printSheet .mc-grid{border:.5pt solid #d6cfbf;border-radius:0}
+      #printSheet .mc-grid div{background:#f5f1e8;color:#333;border-color:#d6cfbf}
+      #printSheet .mc-grid b{color:#111}
+      #printSheet .mc h4{color:#1f2d3d;margin:5mm 0 2mm}
+      #printSheet .mc th{background:#25384b!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      #printSheet .mc td{color:#222;border-color:#ddd}
+      #printSheet .mc-total{background:#f5f1e8;border:1pt solid #c9a54b;border-radius:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      #printSheet .mc-total span,#printSheet .mc-total strong{color:#1f2d3d}
+      #printSheet .mc-price{background:#25384b!important;border:0;border-radius:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      #printSheet .mc-price span,#printSheet .mc-price strong{color:#fff!important}
+      #printSheet .mc-note{color:#555}
+    }
     [hidden] { display: none !important; }
     .dd-layout { display: grid; grid-template-columns: 215px minmax(0,1fr); width: 100%; max-width: 1500px; margin: 0 auto; }
     .dd-sidebar { padding: 24px 14px; border-right: 1px solid #263147; }
@@ -370,57 +404,14 @@
 
         <div class="border-b border-gold-500/30 pb-4 mb-5 text-center">
           <p class="text-xs uppercase tracking-widest text-gold-400 font-semibold mb-1">Resumo de Precificação</p>
-          <h3 id="summaryPieceTitle" class="font-serif text-xl text-white font-bold">Anel Dedinho Cachorro</h3>
+          <p class="font-serif text-2xl text-white font-bold">Memória de cálculo</p>
+          <h3 id="summaryPieceTitle" class="text-sm text-slate-300">Anel Dedinho Cachorro</h3>
           <span id="summaryWorkshopBadge" class="text-xs text-slate-400">Ateliê Paloma</span>
         </div>
 
-        <!-- Detailed Breakdown -->
-        <div class="space-y-3 mb-6">
-          <div class="flex justify-between items-center p-3 rounded-xl bg-navy-950/80 border border-slate-800">
-            <div class="flex items-center gap-2.5">
-              <div class="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center text-xs">
-                <i class="fa-solid fa-gem"></i>
-              </div>
-              <span class="text-sm text-slate-300">Total das Pedras</span>
-            </div>
-            <span id="resStonesTotal" class="font-semibold text-sm text-white">R$ 0,00</span>
-          </div>
-
-          <div class="flex justify-between items-center p-3 rounded-xl bg-navy-950/80 border border-slate-800">
-            <div class="flex items-center gap-2.5">
-              <div class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center text-xs">
-                <i class="fa-solid fa-coins"></i>
-              </div>
-              <span class="text-sm text-slate-300">Total do Metal (Ouro)</span>
-            </div>
-            <span id="resMetalTotal" class="font-semibold text-sm text-white">R$ 0,00</span>
-          </div>
-
-          <div class="flex justify-between items-center p-3 rounded-xl bg-navy-950/80 border border-slate-800">
-            <div class="flex items-center gap-2.5">
-              <div class="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center text-xs">
-                <i class="fa-solid fa-hammer"></i>
-              </div>
-              <span class="text-sm text-slate-300">Mão de Obra (MO)</span>
-            </div>
-            <span id="resLaborTotal" class="font-semibold text-sm text-white">R$ 0,00</span>
-          </div>
-        </div>
-
-        <!-- Totals Divider -->
-        <div class="border-t border-dashed border-gold-500/30 pt-4 space-y-3">
-          <div class="flex justify-between items-center text-slate-300">
-            <span class="text-sm font-medium">Custo Total da Peça</span>
-            <span id="resCostTotal" class="text-base font-bold text-slate-200">R$ 0,00</span>
-          </div>
-
-          <div class="p-4 rounded-xl bg-gradient-to-r from-gold-600/20 via-gold-500/10 to-gold-600/20 border border-gold-500/40 text-center space-y-1 shadow-lg">
-            <span class="text-xs uppercase tracking-widest text-gold-400 font-semibold">Preço de Venda Sugerido</span>
-            <div id="resSellingPrice" class="font-serif text-3xl font-extrabold text-gold-300">R$ 0,00</div>
-            <p class="text-[11px] text-slate-400">Markup aplicado: <span id="resAppliedMarkup" class="text-gold-400 font-semibold">3.5x</span></p>
-            <p class="text-xs text-slate-400">Antes do arredondamento: <span id="rawSellingPrice"></span></p>
-          </div>
-        </div>
+        <!-- Memória de cálculo -->
+        <div id="resMemoria" class="mc mc-screen"></div>
+        <p class="text-xs text-slate-400 text-center mt-3">Antes do arredondamento: <span id="rawSellingPrice"></span></p>
       </div>
 
     </div>
@@ -469,42 +460,8 @@
       <p><strong>Ateliê responsável</strong> <span id="printWorkshop"></span></p>
     </div>
 
-    <section>
-      <h2>1. Composição das gemas</h2>
-      <table>
-        <thead><tr>
-          <th scope="col">Gema / medida</th>
-          <th scope="col">Qtd.</th>
-          <th scope="col">Ct totais</th>
-          <th scope="col">Preço (US$/ct)</th>
-          <th scope="col">Dólar (R$/US$)</th>
-          <th scope="col">Subtotal (R$)</th>
-        </tr></thead>
-        <tbody id="printStonesBody"></tbody>
-      </table>
-    </section>
-    <section>
-      <h2>2. Metal</h2>
-      <p id="printMetalDetails">
-        <span>Peso: <strong id="printMetalWeight"></strong></span>
-        <span>Ouro/g: <strong id="printMetalRate"></strong></span>
-        <span>Total: <strong id="printMetalTotal"></strong></span>
-      </p>
-    </section>
-    <section>
-      <h2>3. Mão de Obra</h2>
-      <p id="printLaborDetails"></p>
-    </section>
-    <section>
-      <h2>4. Custo da Peça</h2>
-      <p><strong id="printCostTotal">R$ 0,00</strong></p>
-    </section>
-    <section>
-      <h2>5. Preço de Venda</h2>
-      <p><strong id="printSellingPrice">R$ 0,00</strong></p>
-      <p>Antes do arredondamento: <span id="printRawSellingPrice"></span></p>
-      <p>Com markup aplicado de <span id="printMarkup">3.5</span>x</p>
-    </section>
+    <h2 class="mc-title">Memória de cálculo</h2>
+    <div id="printMemoria" class="mc mc-print"></div>
   </article>
 
   <!-- JavaScript Logic -->
@@ -1127,45 +1084,61 @@
       document.getElementById("summaryPieceTitle").innerText = pieceName;
       document.getElementById("summaryWorkshopBadge").innerText = `Ateliê ${workshop}`;
 
-      document.getElementById("resStonesTotal").innerText = formatBRL(stonesTotalBrl);
-      document.getElementById("resMetalTotal").innerText = formatBRL(metalCost);
-      document.getElementById("resLaborTotal").innerText = formatBRL(laborTotalBrl);
-      document.getElementById("resCostTotal").innerText = formatBRL(totalCost);
-      document.getElementById("resSellingPrice").innerText = formatBRL(sellingPrice);
-      document.getElementById("resAppliedMarkup").innerText = `${markup.toFixed(2)}x`;
+      const memoria = buildMemoria({usdRate, goldPrice, markup, metalWeight, metalLoss, weightMethod, factor,
+        calculatedRate, appliedRate, metalCost, stonesTotalBrl, laborTotalBrl, totalCost, rawSellingPrice, sellingPrice});
+      document.getElementById("resMemoria").innerHTML = memoria;
+      lastTotals = {cost: formatBRL(totalCost), price: formatBRL(sellingPrice)};
 
       // Update Printable Sheet
       document.getElementById("printDate").innerText = new Date().toLocaleDateString('pt-BR', {timeZone:"America/Sao_Paulo"});
       document.getElementById("printPieceName").innerText = pieceName;
       document.getElementById("printWorkshop").innerText = `Ateliê ${workshop}`;
-      document.getElementById("printCostTotal").innerText = formatBRL(totalCost);
-      document.getElementById("printSellingPrice").innerText = formatBRL(sellingPrice);
-      document.getElementById("printMarkup").innerText = markup.toFixed(2);
+      document.getElementById("printMemoria").innerHTML = memoria;
+      document.getElementById("printMemoria").insertAdjacentHTML('beforeend', `<p class="mc-note">Antes do arredondamento: ${formatBRL(rawSellingPrice)}</p>`);
+    }
 
-      document.getElementById('printMetalWeight').textContent = metalWeight.toLocaleString('pt-BR', {maximumFractionDigits: 8}) + ' g';
-      document.getElementById('printMetalRate').textContent = formatBRL(appliedRate);
-      document.getElementById('printMetalTotal').textContent = formatBRL(metalCost);
-      document.getElementById('printRawSellingPrice').textContent = formatBRL(rawSellingPrice);
+    var lastTotals = {cost: formatBRL(0), price: formatBRL(0)};
+    function fmtNum(v, max = 4) { return Number(v || 0).toLocaleString('pt-BR', {maximumFractionDigits: max}); }
 
-      // Printable Labor Details
-      document.getElementById("printLaborDetails").innerHTML = laborState.map(l => `${escapeHtml(l.name)}: ${formatBRL(l.cost)}`).join("<br>") + `<br><strong>Total MO: ${formatBRL(laborTotalBrl)}</strong>`;
+    // Monta a memória de cálculo (tela e ficha impressa)
+    function buildMemoria(c) {
+      const isDirectStone = s => s.type === "direct" || (DIAMOND_PRESETS[s.presetIndex] && DIAMOND_PRESETS[s.presetIndex].directBrl);
+      const stoneName = s => escapeHtml(s.name || 'Pedra');
+      const params = [
+        `Ouro: <b>${fmtNum(c.metalWeight)} g</b>` + (!c.weightMethod && c.metalLoss ? ` + <b>${fmtNum(c.metalLoss)} g</b> de falha` : ''),
+        `Câmbio: <b>US$ 1 = ${formatBRL(c.usdRate)}</b>`,
+        `Cotação do ouro: <b>${formatBRL(c.goldPrice)}/g</b>`,
+        ...stonesState.map(s => isDirectStone(s)
+          ? `${stoneName(s)}: <b>${formatBRL(s.directBrlVal)}</b>`
+          : `${stoneName(s)}: <b>${fmtNum(s.customCt)} ct</b>`),
+        `Multiplicador de venda: <b>${fmtNum(c.markup, 2)}</b>`,
+        `Valores adicionais: <b>${laborState.length ? laborState.map(l => escapeHtml(l.name)).join(', ') : 'nenhum'}</b>`
+      ];
+      if (params.length % 2) params.push('');
 
-      // Printable Stones Table
-      const printTbody = document.getElementById("printStonesBody");
-      printTbody.innerHTML = stonesState.map(s => {
-        const isDirect = s.type === "direct" || (DIAMOND_PRESETS[s.presetIndex] && DIAMOND_PRESETS[s.presetIndex].directBrl);
-        const subtotal = isDirect ? s.directBrlVal : (s.customCt * s.customUsdCt * usdRate);
-        return `
-          <tr class="border-b">
-            <td class="p-2">${escapeHtml(s.name)}</td>
-            <td class="p-2">${s.qty}</td>
-            <td class="p-2">${isDirect ? '-' : s.customCt + ' ct'}</td>
-            <td class="p-2">${isDirect ? '-' : 'US$ ' + s.customUsdCt}</td>
-            <td class="p-2">${isDirect ? '—' : formatBRL(usdRate)}</td>
-            <td class="p-2 text-right font-semibold">${formatBRL(subtotal)}</td>
-          </tr>
-        `;
-      }).join("");
+      const metalCalc = c.weightMethod
+        ? `${fmtNum(c.metalWeight)} g × ${fmtNum(c.factor)} × ${formatBRL(c.appliedRate)}/g`
+        : `(${fmtNum(c.metalWeight)} g + ${fmtNum(c.metalLoss)} g falha) × ${formatBRL(c.appliedRate)}/g` +
+          `<br><small>${formatBRL(c.goldPrice)} × ${fmtNum(c.factor)}% = ${formatBRL(c.calculatedRate)}` +
+          (c.appliedRate !== c.calculatedRate ? ` → ${formatBRL(c.appliedRate)}` : '') + `</small>`;
+      const rows = [[c.weightMethod ? 'Ouro' : 'Ouro (com falha)', metalCalc, c.metalCost]];
+      stonesState.forEach(s => {
+        if (isDirectStone(s)) rows.push([stoneName(s), `${fmtNum(s.qty)} un. · valor direto`, s.directBrlVal || 0]);
+        else rows.push([stoneName(s), `${fmtNum(s.customCt)} ct × US$ ${fmtNum(s.customUsdCt, 2)}/ct × ${formatBRL(c.usdRate)}`,
+          (s.customCt || 0) * (s.customUsdCt || 0) * c.usdRate]);
+      });
+      if (laborState.length) rows.push(['Valores anotados na ficha', laborState.map(l => escapeHtml(l.name) + ' ' + formatBRL(l.cost)).join(' + '), c.laborTotalBrl]);
+
+      return `
+        <div class="mc-grid">${params.map(p => `<div>${p}</div>`).join('')}</div>
+        <h4>Composição do custo</h4>
+        <table>
+          <thead><tr><th scope="col">Componente</th><th scope="col">Cálculo</th><th scope="col">Custo (R$)</th></tr></thead>
+          <tbody>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${Number(r[2] || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td></tr>`).join('')}</tbody>
+        </table>
+        <div class="mc-total"><span>Custo total estimado</span><strong>${formatBRL(c.totalCost)}</strong></div>
+        <h4>Preço com multiplicador ${fmtNum(c.markup, 2)}</h4>
+        <div class="mc-price"><span>${formatBRL(c.totalCost)} × ${fmtNum(c.markup, 2)}</span><strong>${formatBRL(c.sellingPrice)}</strong></div>`;
     }
 
     function nextMultiple(value, step) {
@@ -1225,8 +1198,8 @@
       const piece = {
         date: new Date().toLocaleDateString('pt-BR', {timeZone:'America/Sao_Paulo'}),
         name: data.fields.pieceName.trim(), workshop: data.fields.workshopSelect,
-        cost: document.getElementById('resCostTotal').innerText,
-        price: document.getElementById('resSellingPrice').innerText,
+        cost: lastTotals.cost,
+        price: lastTotals.price,
         data
       };
       try {
